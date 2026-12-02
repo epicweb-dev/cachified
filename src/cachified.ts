@@ -139,7 +139,10 @@ async function cachifiedWithStatus<Value>(
       resolveFromFuture = r;
     }),
   ]).finally(() => {
-    pendingValues.delete(key);
+    /* A later call may have replaced our entry, only remove our own */
+    if (pendingValues.get(key) === pending) {
+      pendingValues.delete(key);
+    }
   });
 
   // here we inform past calls that we got a response

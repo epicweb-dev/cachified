@@ -1237,6 +1237,74 @@ describe('cachified', () => {
     expect(await getValue(() => 'FOUR')).toBe('THREE');
   });
 
+  it('keeps the pending value of a later call when an earlier call settles', async () => {
+    const cache = new Map<string, CacheEntry>();
+    const getValue = (
+      getFreshValue: CachifiedOptions<string>['getFreshValue'],
+    ) =>
+      cachified({
+        cache,
+        key: 'test',
+        ttl: 5,
+        getFreshValue,
+      });
+
+    const d1 = new Deferred<string>();
+    const pValue1 = getValue(() => d1.promise);
+    await delay(0);
+
+    currentTime = 6;
+    // pending value of first call has expired, second call gets a fresh value
+    const d2 = new Deferred<string>();
+    const pValue2 = getValue(() => d2.promise);
+    await delay(0);
+
+    // first call settles while the second one is still pending
+    d1.resolve('ONE');
+    expect(await pValue1).toBe('ONE');
+
+    currentTime = 7;
+    // third call must join the pending value of the second call
+    const getFreshValue3 = jest.fn(() => 'THREE');
+    const pValue3 = getValue(getFreshValue3);
+
+    d2.resolve('TWO');
+    expect(await pValue2).toBe('TWO');
+    expect(await pValue3).toBe('TWO');
+    expect(getFreshValue3).not.toHaveBeenCalled();
+  });
+
+  it('removes the pending value once the call that set it settles', async () => {
+    const cache = new Map<string, CacheEntry>();
+    const pendingValuesCache = getPendingValuesCache(cache);
+    const getValue = (
+      getFreshValue: CachifiedOptions<string>['getFreshValue'],
+    ) =>
+      cachified({
+        cache,
+        key: 'test',
+        ttl: 5,
+        getFreshValue,
+      });
+
+    const d1 = new Deferred<string>();
+    const pValue1 = getValue(() => d1.promise);
+    await delay(0);
+
+    currentTime = 6;
+    const d2 = new Deferred<string>();
+    const pValue2 = getValue(() => d2.promise);
+    await delay(0);
+
+    d1.resolve('ONE');
+    await pValue1;
+    expect(pendingValuesCache.has('test')).toBe(true);
+
+    d2.resolve('TWO');
+    await pValue2;
+    expect(pendingValuesCache.has('test')).toBe(false);
+  });
+
   it('provides access to internal pending values cache', async () => {
     const cache = new Map<string, CacheEntry>();
     const pendingValuesCache = getPendingValuesCache(cache);

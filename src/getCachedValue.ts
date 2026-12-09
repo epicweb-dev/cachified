@@ -152,7 +152,11 @@ export async function getCachedValue<Value>(
   } catch (error: unknown) {
     report({ name: 'getCachedValueError', error });
 
-    await cache.delete(key);
+    try {
+      await cache.delete(key);
+    } catch (err) {
+      /* Still get a fresh value when the entry can not be deleted */
+    }
   }
 
   return CACHE_EMPTY;

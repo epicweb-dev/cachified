@@ -943,6 +943,60 @@ describe('cachified', () => {
     expect(await getValue()).toBe('value-1');
   });
 
+  it('gets fresh value when cache read and delete fail', async () => {
+    const cache = new Map<string, CacheEntry>();
+    const reporter = createReporter();
+    jest.spyOn(cache, 'get').mockImplementationOnce(() => {
+      throw '🔥';
+    });
+    jest.spyOn(cache, 'delete').mockImplementationOnce(() => {
+      throw '💥';
+    });
+
+    const value = await cachified(
+      {
+        cache,
+        key: 'test',
+        getFreshValue: () => 'ONE',
+      },
+      reporter,
+    );
+
+    expect(value).toBe('ONE');
+    expect(report(reporter.mock.calls)).toMatchInlineSnapshot(`
+"1. init
+   {key: 'test', metadata: {createdTime: 0, swr: 0, ttl: null}}
+2. getCachedValueStart
+3. getCachedValueError
+   {error: '🔥'}
+4. getFreshValueStart
+5. getFreshValueSuccess
+   {value: 'ONE'}
+6. writeFreshValueSuccess
+   {metadata: {createdTime: 0, swr: 0, ttl: null}, migrated: false, written: true}
+7. done
+   {value: 'ONE'}"
+`);
+  });
+
+  it('gets fresh value when invalid cached value can not be deleted', async () => {
+    const cache = new Map<string, CacheEntry>();
+    cache.set('test', createCacheEntry('INVALID'));
+    jest.spyOn(cache, 'delete').mockImplementation(() => {
+      throw '💥';
+    });
+
+    const value = await cachified({
+      cache,
+      key: 'test',
+      checkValue: (value) => value !== 'INVALID',
+      getFreshValue: () => 'VALID',
+    });
+
+    expect(value).toBe('VALID');
+    expect(cache.get('test')?.value).toBe('VALID');
+  });
+
   it('gets fresh value when ttl is exceeded', async () => {
     const cache = new Map<string, CacheEntry>();
     const reporter = createReporter();

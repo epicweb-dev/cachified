@@ -872,6 +872,40 @@ describe('cachified', () => {
     await expect(value).rejects.toMatchInlineSnapshot(`"🤡"`);
   });
 
+  it('throws the fresh value error when the cache can not be read for the fallback', async () => {
+    const cache = new Map<string, CacheEntry>();
+    jest.spyOn(cache, 'get').mockImplementation(() => {
+      throw new Error('cache is down');
+    });
+
+    const value = cachified({
+      cache,
+      key: 'test',
+      forceFresh: true,
+      getFreshValue: () => {
+        throw '🤡';
+      },
+    });
+
+    await expect(value).rejects.toMatchInlineSnapshot(`"🤡"`);
+  });
+
+  it('throws the fresh value error when the cached fallback entry is invalid', async () => {
+    const cache = new Map<string, CacheEntry>();
+    cache.set('test', 'not a cache entry' as any);
+
+    const value = cachified({
+      cache,
+      key: 'test',
+      forceFresh: true,
+      getFreshValue: () => {
+        throw '🤡';
+      },
+    });
+
+    await expect(value).rejects.toMatchInlineSnapshot(`"🤡"`);
+  });
+
   it('it throws when cache fallback is disabled and getting fresh value fails', async () => {
     const cache = new Map<string, CacheEntry>();
 

@@ -1791,6 +1791,38 @@ describe('cachified', () => {
     expect(cache.get('test-2')).toBe(undefined);
   });
 
+  it('only rejects the batch value whose onValue callback throws', async () => {
+    const cache = new Map<string, CacheEntry>();
+    const getValues = jest.fn((indexes: number[]) =>
+      indexes.map((i) => `value-${i}`),
+    );
+    const batch = createBatch(getValues);
+
+    const values = await Promise.allSettled(
+      [1, 2, 3].map((index) =>
+        cachified({
+          cache,
+          key: `test-${index}`,
+          getFreshValue: batch.add(index, () => {
+            if (index === 2) {
+              throw new Error('🥊');
+            }
+          }),
+        }),
+      ),
+    );
+
+    expect(values).toEqual([
+      { status: 'fulfilled', value: 'value-1' },
+      { status: 'rejected', reason: new Error('🥊') },
+      { status: 'fulfilled', value: 'value-3' },
+    ]);
+    expect(getValues).toHaveBeenCalledTimes(1);
+    expect(cache.get('test-1')?.value).toBe('value-1');
+    expect(cache.get('test-2')).toBe(undefined);
+    expect(cache.get('test-3')?.value).toBe('value-3');
+  });
+
   it('de-duplicates batched cache calls', async () => {
     const cache = new Map<string, CacheEntry>();
 

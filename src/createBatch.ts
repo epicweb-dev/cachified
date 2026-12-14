@@ -111,8 +111,13 @@ export function createBatch<Value, Param>(
             requests.push([
               param,
               (value) => {
-                onValue?.({ ...context, value });
-                res(value);
+                /* An error in onValue only fails this value, not the batch */
+                try {
+                  onValue?.({ ...context, value });
+                  res(value);
+                } catch (err) {
+                  rej(err);
+                }
               },
               rej,
               context.metadata,

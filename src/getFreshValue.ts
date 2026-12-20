@@ -26,7 +26,11 @@ export async function getFreshValue<Value>(
     // in case a fresh value was forced (and errored) we might be able to
     // still get one from cache
     if (forceFresh && fallbackToCache > 0) {
-      const entry = await getCacheEntry(context, report);
+      /* A cache that can not be read has no value to fall back to,
+         so we still throw the error of getFreshValue */
+      const entry = await getCacheEntry(context, report).catch(
+        (): typeof CACHE_EMPTY => CACHE_EMPTY,
+      );
       if (
         entry === CACHE_EMPTY ||
         entry.metadata.createdTime + fallbackToCache < Date.now()

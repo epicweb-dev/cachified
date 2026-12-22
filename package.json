@@ -48,7 +48,7 @@
     "@types/node": "26.0.1",
     "esbuild": "0.28.0",
     "jest": "30.4.2",
-    "ts-jest": "29.4.9",
+    "ts-jest": "29.4.15",
     "typescript": "5.9.3",
     "zod-legacy": "npm:zod@3.23.5"
   }

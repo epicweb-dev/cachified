@@ -1919,6 +1919,58 @@ describe('cachified', () => {
     ]);
   });
 
+  it('resolves batched calls when a stale cached value is invalid', async () => {
+    const cache = new Map<string, CacheEntry>();
+    const getValues = jest.fn((indexes: number[]) =>
+      indexes.map((i) => `value-${i}`),
+    );
+    const batch = createBatch(getValues);
+
+    // 1 is stale and invalid, 2 is not in cache
+    cache.set('test-1', createCacheEntry('INVALID', { ttl: 5, swr: 10 }));
+    currentTime = 6;
+
+    const values = Promise.all(
+      [1, 2].map((index) =>
+        cachified<string>({
+          cache,
+          key: `test-${index}`,
+          ttl: 5,
+          swr: 10,
+          checkValue: (value) => String(value).startsWith('value-'),
+          getFreshValue: batch.add(index),
+        }),
+      ),
+    );
+
+    expect(await values).toEqual(['value-1', 'value-2']);
+    expect(getValues).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not refresh in background when a stale cached value is invalid', async () => {
+    const cache = new Map<string, CacheEntry>();
+    const waitUntil = jest.fn();
+    const getFreshValue = jest.fn(({ background }) => `value-${background}`);
+
+    cache.set('test', createCacheEntry('INVALID', { ttl: 5, swr: 10 }));
+    currentTime = 6;
+
+    const value = await cachified({
+      cache,
+      key: 'test',
+      ttl: 5,
+      swr: 10,
+      checkValue: (value) => value !== 'INVALID',
+      getFreshValue,
+      waitUntil,
+    });
+
+    expect(value).toBe('value-false');
+    expect(getFreshValue).toHaveBeenCalledTimes(1);
+    expect(waitUntil).not.toHaveBeenCalled();
+    expect(cache.get('test')?.value).toBe('value-false');
+  });
+
   it('does not invoke onValue when value comes from cache', async () => {
     const cache = new Map<string, CacheEntry>();
     const onValue = jest.fn();

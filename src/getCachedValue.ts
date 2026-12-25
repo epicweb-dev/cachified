@@ -57,7 +57,7 @@ export async function getCachedValue<Value>(
       report({ name: 'getCachedValueOutdated', ...cached });
     }
 
-    if (staleRefresh) {
+    const refreshInBackground = () => {
       const staleRefreshOptions: CachifiedOptions<Value> = {
         ...context,
         async getFreshValue({ metadata }) {
@@ -92,7 +92,7 @@ export async function getCachedValue<Value>(
             report({ name: 'refreshValueError', error });
           }),
       );
-    }
+    };
 
     if (!expired || staleRefresh) {
       const valueCheck = await checkValue(context, cached.value);
@@ -102,7 +102,11 @@ export async function getCachedValue<Value>(
           value: valueCheck.value,
           migrated: valueCheck.migrated,
         });
-        if (!staleRefresh) {
+        if (staleRefresh) {
+          /* Only refresh in background when the stale value is used. For an
+             invalid value the caller gets the fresh value itself */
+          refreshInBackground();
+        } else {
           // Notify batch that we handled this call using cached value
           getFreshValue[HANDLE]?.();
         }

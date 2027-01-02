@@ -843,11 +843,51 @@ describe('cachified', () => {
    {entry: {metadata: {createdTime: 0, swr: 0, ttl: null}, value: 'ONE'}}
 6. getFreshValueCacheFallback
    {value: 'ONE'}
-7. writeFreshValueSuccess
-   {metadata: {createdTime: 0, swr: 0, ttl: null}, migrated: false, written: true}
-8. done
+7. done
    {value: 'ONE'}"
 `);
+  });
+
+  it('does not fall back to a value older than fallbackToCache after an earlier fallback', async () => {
+    const cache = new Map<string, CacheEntry>();
+    const forceFresh = () =>
+      cachified({
+        cache,
+        key: 'test',
+        forceFresh: true,
+        fallbackToCache: 10,
+        getFreshValue: () => {
+          throw '🤡';
+        },
+      });
+
+    cache.set('test', createCacheEntry('ONE'));
+    currentTime = 8;
+    expect(await forceFresh()).toBe('ONE');
+
+    currentTime = 16;
+    await expect(forceFresh()).rejects.toMatchInlineSnapshot(`"🤡"`);
+  });
+
+  it('does not extend the ttl of the cached value when falling back to it', async () => {
+    const cache = new Map<string, CacheEntry>();
+    const options = { cache, key: 'test', ttl: 10 };
+
+    cache.set('test', createCacheEntry('ONE', { ttl: 10 }));
+    currentTime = 8;
+    const value = await cachified({
+      ...options,
+      forceFresh: true,
+      getFreshValue: () => {
+        throw '🤡';
+      },
+    });
+
+    currentTime = 16;
+    const value2 = await cachified({ ...options, getFreshValue: () => 'TWO' });
+
+    expect(value).toBe('ONE');
+    expect(value2).toBe('TWO');
   });
 
   it('does not fall back to outdated cache', async () => {

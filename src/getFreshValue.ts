@@ -12,6 +12,7 @@ export async function getFreshValue<Value>(
   const { fallbackToCache, key, getFreshValue, forceFresh, cache } = context;
 
   let value: unknown;
+  let usedCacheFallback = false;
   try {
     report({ name: 'getFreshValueStart' });
     const freshValue = await getFreshValue({
@@ -38,6 +39,7 @@ export async function getFreshValue<Value>(
         throw error;
       }
       value = entry.value;
+      usedCacheFallback = true;
       report({ name: 'getFreshValueCacheFallback', value });
     } else {
       // we are either not allowed to check the cache or already checked it
@@ -60,6 +62,12 @@ export async function getFreshValue<Value>(
     throw new Error(`check failed for fresh value of ${key}`, {
       cause: valueCheck.reason,
     });
+  }
+
+  /* The fallback value is already in cache. Writing it again would give it a new
+     createdTime, so it would look fresh and never get too old to fall back to */
+  if (usedCacheFallback) {
+    return valueCheck.value;
   }
 
   try {
